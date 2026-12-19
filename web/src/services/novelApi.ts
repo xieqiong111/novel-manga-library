@@ -118,9 +118,11 @@ function libraryNovel(item: LibraryItem): Novel {
 
 const liveApi: NovelApi = {
   searchNovels({ keyword, sources: sourceIds, status }) {
+    const query = keyword.trim()
+    if (/^https?:\/\//i.test(query)) return apiFetch<SearchResult>(`/novels${queryString({ url: query })}`)
     return apiFetch<SearchResult>(
       `/novels${queryString({
-        query: keyword.trim(),
+        query,
         sources: sourceIds.join(','),
         status: status === 'all' ? undefined : status,
       })}`,

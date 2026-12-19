@@ -4,6 +4,8 @@
 
 [本地预览](#本地预览) · [飞牛 NAS 部署](docs/DEPLOY-NAS.md#4-web-管理台bff--live-前端) · [使用手册](web/README.md) · [DSH 插件](docs/DSH-MANGA.md)
 
+[飞牛多源订阅与追更](docs/WORKER.md) · [DSH 八个新工具](docs/WORKER-DSH.md) · [漫画](docs/WORKER-MANGA.md) · [轻小说](docs/WORKER-NOVEL.md) · [哔哩缺章与百科 WebUI](docs/WORKER-FILL.md) · [日系简中译本与哔哩索引](docs/WORKER-JP.md)
+
 ## 从搜索到入库
 
 **下载轻小说。** 找到作品后选卷，交给 Dart 下载引擎生成 EPUB。已完成的文件可在书库查看、下载和校验。需要单文件阅读时，可将多卷合成一个 EPUB。

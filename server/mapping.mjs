@@ -212,7 +212,10 @@ export function toActivities(logger) {
  * without it the public .net source has no keyword search (see LIVE-SOURCES.md).
  */
 export function toSources(runtime, searchUrlConfigured) {
-  return runtime.registry.describe().map((info) => ({
+  return runtime.registry.describe().map((info) => info.id === 'lnovel' ? {
+    id: info.id, name: info.name, host: info.baseUrl, description: info.note, state: 'online',
+    latencyMs: null, successRate: null, searchable: true, note: '由本地 Worker 提供，书源可用性以查询结果为准。', isMock: false,
+  } : ({
     id: info.id,
     name: info.name,
     host: info.baseUrl,

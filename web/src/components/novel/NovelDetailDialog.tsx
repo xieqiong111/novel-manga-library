@@ -22,15 +22,25 @@ export function NovelDetailDialog({
   const [volumes, setVolumes] = useState<Volume[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const [volumesLoading, setVolumesLoading] = useState(false)
+  const [volumesError, setVolumesError] = useState<string | null>(null)
   const { toast } = useToast()
 
   useEffect(() => {
     if (!novel) return
     let alive = true
+    setVolumes([])
+    setSelected([])
+    setVolumesError(null)
+    setVolumesLoading(true)
     novelApi.getVolumes(novel.id).then((list) => {
       if (!alive) return
       setVolumes(list)
       setSelected([list[0]?.id].filter(Boolean) as string[])
+    }).catch((error: unknown) => {
+      if (alive) setVolumesError(error instanceof Error ? error.message : '读取卷目录失败。')
+    }).finally(() => {
+      if (alive) setVolumesLoading(false)
     })
     return () => {
       alive = false
@@ -38,6 +48,7 @@ export function NovelDetailDialog({
   }, [novel])
 
   if (!novel) return null
+  const volumeCount = volumes.length || novel.volumes
 
   const quickDownload = async () => {
     if (selected.length === 0 || submitting) return
@@ -79,7 +90,7 @@ export function NovelDetailDialog({
               <Star className="h-3 w-3 text-caution" />
               {novel.rating > 0 ? novel.rating.toFixed(1) : '暂无评分'}
             </span>
-            <span>{novel.volumes} 卷</span>
+            <span>{volumeCount > 0 ? `${volumeCount} 卷` : '卷数待确认'}</span>
             <span>{novel.status === 'completed' ? '完结' : '连载'}</span>
           </div>
         </div>
@@ -107,11 +118,12 @@ export function NovelDetailDialog({
 
           <div className="mt-4 border-t border-line pt-4">
             <VolumeSelector volumes={volumes} selected={selected} onChange={setSelected} />
-            {volumes.length === 0 && (
+            {volumesLoading && <p role="status" className="mt-3 text-xs text-ink-soft">正在读取分卷……</p>}
+            {!volumesLoading && volumes.length === 0 && (
               <p className="mt-3 rounded-[10px] bg-caution-soft px-3 py-2 text-[10px] leading-relaxed text-caution">
-                {IS_LIVE
+                {volumesError ?? (IS_LIVE
                   ? '后端未返回分卷：请检查 Dart headless 核心是否可用，或该书源是否提供卷目录。'
-                  : '暂无分卷数据。'}
+                  : '暂无分卷数据。')}
               </p>
             )}
           </div>
@@ -121,7 +133,7 @@ export function NovelDetailDialog({
               variant="primary"
               size="md"
               icon={<Download className="h-3.5 w-3.5" />}
-              disabled={submitting || selected.length === 0}
+              disabled={submitting || volumesLoading || selected.length === 0}
               onClick={() => void quickDownload()}
             >
               {submitting ? '正在创建…' : `下载 ${selected.length} 卷`}

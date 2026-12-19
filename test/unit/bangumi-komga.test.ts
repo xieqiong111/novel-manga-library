@@ -147,6 +147,21 @@ describe('BangumiKomga metadata', () => {
       .rejects.toMatchObject({ code: 'BANGUMI_SOURCE_MISMATCH' })
   })
 
+  it('retries a transient confirmed-ID read once and never retries rate limits', async () => {
+    const timeout = { status: 504, payload: { error: { code: 'BANGUMI_TIMEOUT' } } }
+    const requestMetadata = vi.fn().mockResolvedValueOnce(timeout)
+      .mockResolvedValueOnce({ status: 200, payload: { subject, metadata: {} } })
+    const run = createBangumiKomga({ requestMetadata })
+    await expect(run('identity', seriesInput)).resolves.toMatchObject({ subject: { id: 123 } })
+    expect(requestMetadata).toHaveBeenCalledTimes(2)
+    requestMetadata.mockClear().mockResolvedValue(timeout)
+    await expect(run('identity', seriesInput)).rejects.toMatchObject({ code: 'BANGUMI_TIMEOUT' })
+    expect(requestMetadata).toHaveBeenCalledTimes(2)
+    requestMetadata.mockClear().mockResolvedValue({ status: 429, payload: { error: { code: 'BANGUMI_RATE_LIMIT' } } })
+    await expect(run('identity', seriesInput)).rejects.toMatchObject({ code: 'BANGUMI_RATE_LIMIT' })
+    expect(requestMetadata).toHaveBeenCalledOnce()
+  })
+
   it('uses the official Chinese title, returns aliases, and leaves same-name series unresolved', async () => {
     const requestMetadata = vi.fn(async (action, params) => ({
       status: 200, payload: action === 'search'
@@ -157,7 +172,7 @@ describe('BangumiKomga metadata', () => {
     }))
     const run = createBangumiKomga({ requestMetadata })
     expect(await run('identity', { kind: 'manga', query: '測試作品' })).toMatchObject({
-      subject: { id: 123, title: '测试作品', aliases: ['テスト', '测试简称'] },
+      subject: { id: 123, title: '测试作品', originalTitle: 'テスト', aliases: ['テスト', '测试简称'] },
     })
     expect(await run('identity', { kind: 'manga', query: '同名' })).toMatchObject({ subject: null })
     expect(requestMetadata).toHaveBeenCalledTimes(3)

@@ -225,6 +225,13 @@ def metadata(bangumi, subject_id, kind, scope, options):
             if publisher:
                 patch["localVersion"] = publisher
     result = {"subject": candidate(subject), "metadata": patch, **bangumi.provenance}
+    if scope == "series":
+        fields = {entry.get("key"): entry.get("value") for entry in subject.get("infobox", [])
+                  if isinstance(entry, dict) and isinstance(entry.get("value"), str)}
+        result["creators"] = {
+            "author": fields.get("作者") or fields.get("原作") or "",
+            "illustrator": fields.get("插图") or fields.get("插画") or fields.get("作画") or "",
+        }
     if options.get("includeVolumeFields"):
         result["isbn"] = next((entry.get("value") for entry in subject.get("infobox", [])
                                if entry.get("key", "").lower() in ("isbn", "isbn-13")), None)

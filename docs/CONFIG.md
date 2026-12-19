@@ -79,6 +79,8 @@ Dart 运行器探测顺序：`LN_DART_BINARY` → `/opt/bnp/bnp_headless` → `<
 搜索命中。只有设置 `LN_BILINOVEL_SEARCH_URL` 时才会请求该 URL —— 配置前请自行确认它
 遵守 robots.txt 且确实返回关键词结果。
 
+在 Studio 搜索页也可以直接粘贴启用书源的作品详情链接，打开作品并读取分卷。
+
 详情 / 目录 / 正文 / 插图 / EPUB 走的是 Dart 核心的公开 GET 页面，**不受此开关影响**。
 完整预检证据与验证方法见 [`docs/LIVE-SOURCES.md`](./LIVE-SOURCES.md)。
 

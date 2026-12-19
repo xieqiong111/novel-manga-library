@@ -1,0 +1,14 @@
+rich
+requests
+certifi>=2026.10.18
+pycryptodome
+aiohttp
+lxml
+cssselect
+platformdirs
+Pillow>=13.0
+PyYAML
+defusedxml
+protego==0.5.0
+
+opencc-python-reimplemented==0.1.7

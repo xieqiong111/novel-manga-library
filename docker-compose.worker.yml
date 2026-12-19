@@ -1,0 +1,49 @@
+name: novel-manga-library
+services:
+  library-worker:
+    image: novel-manga-library-worker:${RELEASE:-20261214}
+    build:
+      context: ./worker
+      network: none
+    platform: linux/amd64
+    restart: unless-stopped
+    init: true
+    user: "${LN_UID:-1001}:${LN_GID:-1001}"
+    group_add: ["${LIBRARY_GID:-1000}"]
+    read_only: true
+    stop_grace_period: 40s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: "${WORKER_CPUS:-1.0}"
+    mem_limit: ${WORKER_MEMORY:-1280m}
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=96m"]
+    environment:
+      STUDIO_LNOVEL: "${STUDIO_LNOVEL:-0}"
+      BILI_INDEX_DIR: /bili-index
+      MIN_FREE_MIB: "${MIN_FREE_MIB:-8192}"
+      GOMAXPROCS: "2"
+    volumes:
+      - ${BILI_INDEX_HOST:-./cache/bili-index}:/bili-index
+      - ./state:/state
+      - ./cache:/cache
+      - ./config:/config:ro
+      - ${MANGA_DIR:?}:/media/manga
+      - ${NOVEL_DIR:?}:/media/novel
+      - ${STUDIO_SETTINGS:?}:/studio:ro
+      - ${BNP_BINARY:?}:/opt/bnp/bnp_headless:ro
+      - ${WORKER_TOKEN_FILE:?}:/run/worker.token:ro
+    networks: [library]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8731/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: {max-size: "8m", max-file: "4"}
+networks:
+  library:
+    external: true
+    name: ${WORKER_NETWORK:?}

@@ -191,6 +191,31 @@ export function createApi(
   )
 
   async function listNovels(params, jobsCredential) {
+    const sourceUrl = params.get('url')?.trim()
+    if (sourceUrl) {
+      let book
+      try {
+        if (sourceUrl.length > 2048) throw new Error('URL is too long')
+        const url = assertSafePublicUrl(sourceUrl)
+        url.search = ''
+        url.hash = ''
+        const resolved = resolveBook(runtime.index, runtime.registry, { url: url.href })
+        assertSafePublicUrl(resolved.book.sourceUrl, resolved.adapter.hosts)
+        book = resolved.book
+      } catch {
+        throw new HttpError(400, 'UNSUPPORTED_NOVEL_URL', '请粘贴已启用书源的完整轻小说详情链接。')
+      }
+      if (!runtime.dartAvailable) throw new HttpError(503, 'DART_UNAVAILABLE', 'Dart 下载引擎未就绪，暂时无法读取作品。')
+      try {
+        const { novel } = await runtime.novels.details({ bookId: book.id })
+        return { results: [toNovel(novel)], total: 1, degradedSources: [], mocked: false }
+      } catch (error) {
+        const status = /\b(?:HTTP\s+|status code of\s+)(403|404|429)\b/i.exec(String(error?.message ?? ''))?.[1]
+        logger.warn('webapi', 'novel_link_failed', { bookId: book.id, code: error?.code, upstreamStatus: status })
+        const message = status ? `书源返回 HTTP ${status}，Studio 暂时无法读取作品详情。` : '书源暂未返回可用的作品详情。'
+        throw new HttpError(502, 'NOVEL_SOURCE_UNAVAILABLE', message)
+      }
+    }
     const query = (params.get('query') ?? '').trim()
     const sources = (params.get('sources') ?? '')
       .split(',')
@@ -213,7 +238,9 @@ export function createApi(
         results: outcome.results.map(toNovel),
         total: outcome.total,
         degradedSources: outcome.degradedSources.map(
-          (id) => `${id}：该源未返回关键词命中（可能未提供公开搜索端点）`,
+          (id) => id === 'bilinovel' && !process.env.LN_BILINOVEL_SEARCH_URL
+            ? '哔哩轻小说：在线关键词搜索未启用，可以粘贴作品详情链接直达'
+            : `${id}：该源未返回关键词命中（可能未提供公开搜索端点）`,
         ),
         mocked: false,
         tookMs: outcome.tookMs,

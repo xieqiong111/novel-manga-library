@@ -14,6 +14,7 @@ import { registerNovelDownload } from './tools/novel-download.js'
 import { registerNovelTasks } from './tools/novel-tasks.js'
 import { registerNovelLibrary } from './tools/novel-library.js'
 import { registerBangumiKomga } from './tools/bangumi-komga.js'
+import { registerLibraryWorker } from './tools/library-worker.js'
 import { registerMangaTools } from './tools/manga.js'
 import { studioDelegated } from '../server/studio-jobs.mjs'
 
@@ -67,6 +68,7 @@ export function apply(ctx: Context, config: Config): void {
 
   registerMangaTools(ctx, runtime)
   registerBangumiKomga(ctx, runtime)
+  const workerTools = registerLibraryWorker(ctx, runtime)
 
   // Reverse-order disposer; async disposers are awaited by the fiber.
   ctx.effect(() => () => runtime.dispose())
@@ -74,6 +76,7 @@ export function apply(ctx: Context, config: Config): void {
   logger.info('plugin', 'applied', {
     name,
     tools: [
+      ...workerTools,
       'novel_search', 'novel_details', 'novel_volumes', 'novel_download', 'novel_tasks', 'novel_library',
       'manga_search', 'manga_details', 'manga_chapters', 'manga_download', 'manga_tasks', 'manga_library', 'manga_sources', 'manga_subscribe',
       'manga_komga_status', 'manga_komga_download', 'manga_volume_catalog', 'studio_read', 'komga_bangumi_metadata',

@@ -17,3 +17,12 @@ web/node_modules/
 web/dist/
 web/*.tsbuildinfo
 /web-frontend-v1.zip
+
+# Worker dependencies and runtime
+worker/assets/
+worker/__pycache__/
+worker.env
+state/
+cache/
+rollback-*/
+config/overrides.json

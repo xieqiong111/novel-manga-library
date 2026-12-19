@@ -11,3 +11,9 @@ dist/**/*.map
 .env
 data
 .DS_Store
+worker/assets
+worker.env
+state
+cache
+rollback-*
+config/overrides.json

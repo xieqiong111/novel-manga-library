@@ -39,6 +39,7 @@ export function SearchPage() {
   const type = useMediaFilter()
   const showNovel = type !== 'manga'
   const keyword = params.get('q') ?? ''
+  const directLookup = IS_LIVE && /^https?:\/\//i.test(keyword.trim())
   const [input, setInput] = useState(keyword)
   const [attempt, setAttempt] = useState(0)
   const [source, setSource] = useState<'all' | SourceId>('all')
@@ -49,6 +50,7 @@ export function SearchPage() {
   const [sourceFilters, setSourceFilters] = useState<SourceFilter[]>(IS_LIVE ? MOCK_SOURCE_FILTERS.slice(0, 1) : MOCK_SOURCE_FILTERS)
   const [searchError, setSearchError] = useState<string | null>(null)
   const requestId = useRef(0)
+  const searchInput = useRef<HTMLInputElement>(null)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -97,6 +99,7 @@ export function SearchPage() {
       .then((data) => {
         if (requestId.current !== id) return
         setResult(data)
+        if (directLookup) setActiveNovel(data.results[0] ?? null)
         setLoading(false)
       })
       .catch((error: unknown) => {
@@ -108,7 +111,7 @@ export function SearchPage() {
     return () => {
       requestId.current += 1
     }
-  }, [keyword, source, status, showNovel, attempt])
+  }, [keyword, source, status, showNovel, attempt, directLookup])
 
   const idle = IS_LIVE && !keyword.trim()
 
@@ -153,9 +156,12 @@ export function SearchPage() {
             <Badge tone={IS_LIVE ? 'green' : 'amber'} className="h-7 px-3">
               {DEMO.label}
             </Badge>
-            <Button variant="secondary" size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => toast({ tone: 'info', title: 'URL 直达', description: IS_LIVE ? '把书籍 ID 拼到 /novel/:id 即可打开详情；详情接口 GET /api/novels/:id 由 BFF 提供。' : '演示原型不解析外部链接；接入 live 模式后可用详情接口打开书籍。' })}>
+            {IS_LIVE && showNovel && <Button variant="secondary" size="sm" icon={<Link2 className="h-3.5 w-3.5" />} onClick={() => {
+              searchInput.current?.focus()
+              searchInput.current?.select()
+            }}>
               URL 直达
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -169,10 +175,11 @@ export function SearchPage() {
             <div className="flex h-[52px] flex-1 items-center gap-3 rounded-full bg-surface px-5 shadow-[0_14px_34px_-24px_rgba(72,52,150,0.55)] ring-1 ring-accent-line">
               <Search className="h-[17px] w-[17px] shrink-0 text-ink-muted" strokeWidth={1.8} />
               <input
+                ref={searchInput}
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && submit()}
-                placeholder={type === 'manga' ? '输入漫画标题…' : '输入标题、作者或关键词…'}
+                placeholder={type === 'manga' ? '输入漫画标题…' : IS_LIVE ? '输入标题、作者或粘贴轻小说详情链接…' : '输入标题、作者或关键词…'}
                 aria-label="搜索作品"
                 className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-muted focus:outline-none"
               />
@@ -266,10 +273,12 @@ export function SearchPage() {
               {loading ? (
                 <>
                   <Spinner className="h-3 w-3" />
-                  正在检索 {selectedSourceLabel}…
+                  {directLookup ? '正在打开作品…' : `正在检索 ${selectedSourceLabel}…`}
                 </>
               ) : idle ? (
                 <span>输入关键词开始检索</span>
+              ) : directLookup ? (
+                <span>{searchError ? '无法打开作品链接' : '已打开作品链接'}</span>
               ) : (
                 <>
                   找到 <span className="font-semibold text-accent">{result?.total ?? 0}</span> 本相关作品
@@ -278,10 +287,10 @@ export function SearchPage() {
                 </>
               )}
             </div>
-            <span className="hidden items-center gap-1 text-[10px] text-ink-muted sm:flex">
+            {!directLookup && <span className="hidden items-center gap-1 text-[10px] text-ink-muted sm:flex">
               <Info className="h-3 w-3" />
               {IS_LIVE ? '结果按相关度排序 · 来自插件书源与本地索引' : '结果按相关度排序 · Mock 数据'}
-            </span>
+            </span>}
           </div>
 
           {searchError ? (
@@ -321,7 +330,7 @@ export function SearchPage() {
                   idle
                     ? '首页与书库只展示已正式入库的 EPUB；搜索可发现候选书目，下载完成后才会入库。'
                     : IS_LIVE
-                      ? '该关键词在当前已配置书源中没有命中。公开源可能不提供关键词搜索端点，可尝试已知书籍 ID 直达详情页。'
+                      ? '当前书源没有命中。知道该作品的详情链接时，可粘贴链接直接打开。'
                       : '试试更短的关键词，或切换书源与状态筛选。演示库仅包含 8 本样例小说。'
                 }
                 action={
@@ -352,7 +361,8 @@ export function SearchPage() {
         </section>
       )}
 
-      {type !== 'novel' && <MangaSearchResults keyword={keyword} attempt={attempt} />}
+      {type !== 'novel' && (!showNovel || !directLookup) &&
+        <MangaSearchResults keyword={keyword} attempt={attempt} />}
     </div>
   )
 }

@@ -364,7 +364,7 @@ export function createBangumiKomga({ url, requestMetadata, komga, getOptions, ge
     const type = selection({ ...body, scope: 'series' })
     async function subjectDetails(id) {
       if (!subjectId(id)) throw new MetadataError(400, 'INVALID_BANGUMI_ID', '请填写有效的 Bangumi 系列条目 ID。')
-      const data = await adapter('metadata', { ...type, subjectId: id }, connection)
+      const data = await adapter('metadata', { ...type, subjectId: id, includeCover: true }, connection)
       const subject = candidate(data?.subject)
       if (subject.id !== id || !object(data.metadata)) {
         throw new MetadataError(502, 'INVALID_METADATA_RESPONSE', 'Bangumi 返回的条目与请求不一致。')
@@ -373,7 +373,12 @@ export function createBangumiKomga({ url, requestMetadata, komga, getOptions, ge
       const aliases = [...new Set([subject.name, ...(Array.isArray(data.metadata.alternateTitles)
         ? data.metadata.alternateTitles.map((row) => text(row?.title, 200)) : [])])]
         .filter((alias) => alias && alias !== title).slice(0, 12)
-      return { id, title, aliases, url: subject.url, ...provenance(data) }
+      const tags = Array.isArray(data.metadata.tags)
+        ? data.metadata.tags.map(tag => text(tag, 80)).filter(Boolean).slice(0, 40) : []
+      return { id, title, aliases, url: subject.url, ...provenance(data), originalTitle: subject.name,
+        publisher: text(data.metadata.publisher, 150), tags, summary: text(data.metadata.summary, 2000),
+        author: text(data.creators?.author, 150), illustrator: text(data.creators?.illustrator, 150),
+        cover: typeof data.coverUrl === 'string' && data.coverUrl.startsWith('https://') ? data.coverUrl : '' }
     }
     if (body.subjectId !== undefined) return { subject: await subjectDetails(body.subjectId), candidates: [] }
     const key = titleKey(text(body.query, 201))
@@ -492,7 +497,16 @@ export function createBangumiKomga({ url, requestMetadata, komga, getOptions, ge
     if (active >= 4) throw new MetadataError(429, 'METADATA_BUSY', '元数据服务繁忙，请稍后重试。')
     active += 1
     try {
-      if (action === 'identity') return await identity(body, connection)
+      if (action === 'identity') {
+        try {
+          return await identity(body, connection)
+        } catch (error) {
+          // A confirmed ID performs one read. Do not replay a search, a write or a rate limit.
+          if (!subjectId(body.subjectId) || !['BANGUMI_TIMEOUT', 'BANGUMI_CONNECTION_FAILED'].includes(error?.code)) throw error
+          await new Promise(resolve => setTimeout(resolve, 750))
+          return await identity(body, connection)
+        }
+      }
       if (action === 'volume-cover') {
         if (!subjectId(body.subjectId)) throw new MetadataError(400, 'INVALID_SUBJECT_ID', '漫画条目 ID 无效。')
         const data = await adapter('volume-detail', { kind: 'manga', scope: 'book', subjectId: body.subjectId, includeCover: true }, connection)

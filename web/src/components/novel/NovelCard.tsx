@@ -46,7 +46,7 @@ export function NovelCard({
         <p className="mt-1 truncate text-[11px] text-ink-muted">{novel.author}</p>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[10.5px]">
           <span className="truncate text-ink-muted">
-            {novel.volumes} 卷
+            {novel.volumes > 0 ? `${novel.volumes} 卷` : '卷数待确认'}
             <span className="hidden 2xl:inline"> · {novel.source}</span>
           </span>
           <span className={cn('flex shrink-0 items-center gap-1', completed ? 'text-accent' : unknown ? 'text-ink-muted' : 'text-positive')}>

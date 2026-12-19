@@ -50,6 +50,10 @@
 
 ---
 
+## 6. 独立 Worker 的简繁检索
+
+[opencc-python-reimplemented 0.1.7](https://pypi.org/project/opencc-python-reimplemented/0.1.7/) 使用 Apache-2.0 许可。Worker 只用其 t2s 配置归一检索词，不改写书籍正文。构建时由 `worker/requirements.lock` 固定版本与 SHA-256，原始 wheel 带许可证。其他 Worker 引擎与分发说明见 [部署文档](docs/WORKER.md)。
+
 ## 合规声明
 
 本插件仅访问来源站点的公开页面，遵守 `robots.txt` 与限速，不携带 Cookie / Authorization，不绕过登录、付费或任何访问控制。使用者应自行确认对目标站点与作品的使用符合当地法律及站点条款；本插件不提供任何受版权保护内容。

@@ -1,3 +1,5 @@
+import { readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { ResolvedConfig } from './config.js'
 import type { SourceRegistry } from './sources/registry.js'
 import type { SourceAdapter, SourceContext } from './sources/types.js'
@@ -54,12 +56,17 @@ export class SearchEngine {
       startedSources.push('local-index')
     }
 
-    const localHits = candidates.length
-    const shouldGoLive = this.config.searchMode !== 'local'
-      && (options.refresh === true || localHits === 0 || this.config.searchMode === 'live')
+    const statusFilter = parseStatus(options.status)
+    const shouldGoLive = query.length > 0 && this.config.searchMode !== 'local'
+      && (options.refresh === true || this.config.searchMode === 'live' ||
+        rank(candidates, query, statusFilter, 1).length === 0)
 
-    if (shouldGoLive && query) {
-      const live = this.registry.enabled.filter((s) => allowed.has(s.info.id) && s.info.live)
+    // Keep editions selectable even when a local Bili result has the same title.
+    const encyclopedia = this.registry.enabled.find(s=>s.info.id === 'lnovel')
+    const extra = query && encyclopedia && allowed.has('lnovel') && this.config.searchMode !== 'local'
+      ? encyclopedia.search(query, this.ctx).catch(()=>{ degraded.push('lnovel'); return [] }) : null
+    if (shouldGoLive) {
+      const live = this.registry.enabled.filter((s) => allowed.has(s.info.id) && s.info.live && s.info.id !== 'lnovel')
       const outcomes = await Promise.allSettled(live.map(async (adapter) => {
         startedSources.push(adapter.info.id)
         const books = await adapter.search(query, this.ctx)
@@ -78,7 +85,24 @@ export class SearchEngine {
       await this.index.upsertMany(candidates.filter((book) => book.sourceId !== 'local-index'))
     }
 
-    const statusFilter = parseStatus(options.status)
+    // Keep the shared catalogue out of LocalIndex.upsertMany. Existing records
+    // (including hand-edited metadata) retain ownership of their source IDs.
+    if (query && !this.config.offlineOnly && allowed.has('bilinovel') &&
+        this.registry.enabled.some(adapter => adapter.info.id === 'bilinovel')) {
+      const books = await sharedBili(this.config.dataDir, query, this.logger)
+      if (books !== null) {
+        startedSources.push('bilinovel-index')
+        const seen = new Set(candidates.map(book => book.id))
+        candidates.push(...books.filter(book => !seen.has(book.id)))
+        const failed = degraded.indexOf('bilinovel')
+        if (failed >= 0 && !process.env.LN_BILINOVEL_SEARCH_URL) degraded.splice(failed, 1)
+      }
+    }
+    if (extra) {
+      startedSources.push('lnovel')
+      const existing = new Set(candidates.map(b=>b.id))
+      candidates.push(...(await extra).filter(b=>!existing.has(b.id)))
+    }
     const scored = rank(candidates, query, statusFilter, limit)
     return {
       query,
@@ -103,17 +127,35 @@ function parseStatus(raw?: string): UpdateStatus | undefined {
 /** Score, dedupe across sources and keep an `alsoAvailableOn` union. */
 export function rank(books: BookRecord[], query: string, status: UpdateStatus | undefined, limit: number): SearchHit[] {
   const groups = new Map<string, SearchHit>()
+  const needle = normalizeText(query)
   for (const book of books) {
     if (status && book.status !== status) continue
-    const { score, matchedBy } = scoreBook(query, {
+    let { score, matchedBy } = scoreBook(query, {
       title: book.title,
       aliases: book.aliases,
       author: book.author,
       tags: book.tags,
       description: book.description,
     })
+    // A long subtitle can push even a literal Bili match below the fuzzy cutoff.
+    // Boost a matching title segment, without inventing an alias or merging editions.
+    if (book.sourceId === 'bilinovel' && needle) {
+      const title = normalizeText(book.title)
+      if (title.includes(needle)) {
+        if (!matchedBy.includes('title')) matchedBy.push('title')
+        score = Math.max(score, 20)
+        const parts = book.title.match(/^(.+?)(?:\s*[～~〜]\s*|\s+(?=[A-Za-z]))(.+)$/u)
+        if (parts && needle.length >= 2 && normalizeText(parts[1]) === needle &&
+            !/^(?:蛇足篇|外传|番外|短篇|剧场版|进击篇|fanbook|artbook|ss\d*$|ex$|if$)/u.test(normalizeText(parts[2]))) {
+          score = Math.max(score, 90)
+        }
+      } else if (normalizeText(book.author).includes(needle)) {
+        if (!matchedBy.includes('author')) matchedBy.push('author')
+        score = Math.max(score, 20)
+      }
+    }
     if (query && score < 20) continue
-    const key = `${normalizeText(book.title)}|${normalizeText(book.author)}`
+    const key = book.sourceId === 'lnovel' ? book.id : `${normalizeText(book.title)}|${normalizeText(book.author)}`
     const hit: SearchHit = { ...book, score: query ? score : 100, matchedBy, alsoAvailableOn: [] }
     const existing = groups.get(key)
     if (!existing) {
@@ -130,7 +172,7 @@ export function rank(books: BookRecord[], query: string, status: UpdateStatus | 
   }
   return [...groups.values()]
     .map((hit) => ({ ...hit, alsoAvailableOn: hit.alsoAvailableOn.filter((id) => id !== `${hit.sourceId}:${hit.bookId}`) }))
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'zh-Hans-CN'))
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'zh-Hans-CN') || Number(a.sourceId==='lnovel') - Number(b.sourceId==='lnovel'))
     .slice(0, limit)
 }
 
@@ -195,5 +237,40 @@ function emptyBook(adapter: SourceAdapter, bookId: string, url: string): BookRec
     volumeCount: null,
     access: adapter.info.access,
     indexedAt: new Date().toISOString(),
+  }
+}
+
+async function sharedBili(dataDir: string, query: string, logger: Logger): Promise<BookRecord[] | null> {
+  const file = path.join(dataDir, 'public-books-v1', 'books-v1.json')
+  const needle = normalizeText(query)
+  if (!needle) return null
+  try {
+    if ((await stat(file)).size > 16 * 1024 * 1024) throw Error('oversized catalogue')
+    const data = JSON.parse(await readFile(file, 'utf8'))
+    if (data?.version !== 1 || !data.books || typeof data.books !== 'object') return null
+    const result: BookRecord[] = []
+    let valid = false
+    for (const [id, row] of Object.entries<any>(data.books)) {
+      if (!/^[1-9]\d{0,14}$/.test(id) || row?.book_id !== id ||
+          typeof row.title !== 'string' || !row.title.trim() || row.title.length > 200 ||
+          !Number.isSafeInteger(row.seen) || row.seen > Date.now()/1000 + 600 ||
+          row.seen < Date.now()/1000 - 90*86400) continue
+      valid = true
+      const author = typeof row.author === 'string' ? row.author.slice(0,100) : ''
+      if (!normalizeText(row.title).includes(needle) && !normalizeText(author).includes(needle)) continue
+      const cover = typeof row.cover_url === 'string' && row.cover_url.startsWith('https://www.bilinovel.net/files/article/image/')
+        ? row.cover_url : null
+      result.push({
+        id: 'bilinovel:' + id, sourceId: 'bilinovel', source: '哔哩轻小说',
+        sourceUrl: 'https://www.bilinovel.net/novel/' + id + '.html', bookId: id, title: row.title,
+        aliases: [], author, coverUrl: cover, description: null, tags: [], publisher: null,
+        statusText: '未知', status: 'unknown', lastUpdated: null, volumeCount: null,
+        access: 'public', indexedAt: new Date(row.seen * 1000).toISOString(),
+      })
+    }
+    return valid ? result : null
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') logger.warn('search', 'bili_index_unavailable', {})
+    return null
   }
 }

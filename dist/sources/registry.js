@@ -1,3 +1,4 @@
+import { encyclopedia, hasLnovel } from './lnovel.js';
 import { FixtureSourceAdapter } from './fixture.js';
 import { biliNovelAdapter, wenku8Adapter } from './live.js';
 export class SourceRegistry {
@@ -5,7 +6,7 @@ export class SourceRegistry {
     enabled;
     byId;
     constructor(config, logger) {
-        this.all = [biliNovelAdapter, wenku8Adapter, new FixtureSourceAdapter()];
+        this.all = [biliNovelAdapter, wenku8Adapter, encyclopedia, new FixtureSourceAdapter()];
         const requested = config.offlineOnly
             ? ['fixture']
             : config.enabledSources.length > 0
@@ -26,6 +27,9 @@ export class SourceRegistry {
                 continue;
             }
             enabled.push(adapter);
+        }
+        if (!config.offlineOnly && requested.includes('bilinovel') && !enabled.includes(encyclopedia) && hasLnovel(config.dataDir)) {
+            enabled.push(encyclopedia);
         }
         if (enabled.length === 0)
             enabled.push(this.all[this.all.length - 1]);

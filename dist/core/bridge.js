@@ -1,3 +1,4 @@
+import { runEncyclopedia } from '../sources/lnovel.js';
 import { spawn } from 'node:child_process';
 import { access, constants, mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -61,6 +62,11 @@ export class DartBridge {
         };
     }
     async run(request) {
+        if (request.sourceId === 'lnovel') {
+            if (this.config.offlineOnly)
+                throw new DartError('OFFLINE_ONLY', '离线模式禁止访问百科');
+            return await runEncyclopedia(this.config.dataDir, request, request.timeoutMs ?? this.config.taskTimeoutMs);
+        }
         const runner = await this.resolveRunner();
         if (!runner) {
             throw new DartError('DART_UNAVAILABLE', (await this.probe()).reason ?? 'Dart core unavailable', true);
@@ -74,7 +80,7 @@ export class DartBridge {
             '--source', request.sourceId,
             '--url', request.url,
             '--fixtures', this.config.fixturesDir,
-            '--allowed-sources', request.allowedSources.join(','),
+            '--allowed-sources', request.allowedSources.filter(id => id !== 'lnovel').join(','),
         ];
         if (!this.config.allowNonPublicSources)
             args.push('--require-public-sources', 'true');

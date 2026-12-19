@@ -1,3 +1,4 @@
+import { encyclopedia, hasLnovel } from './lnovel.js'
 import type { ResolvedConfig } from '../config.js'
 import type { Logger } from '../util/logger.js'
 import { FixtureSourceAdapter } from './fixture.js'
@@ -10,7 +11,7 @@ export class SourceRegistry {
   private readonly byId: Map<string, SourceAdapter>
 
   constructor(config: ResolvedConfig, logger: Logger) {
-    this.all = [biliNovelAdapter, wenku8Adapter, new FixtureSourceAdapter()]
+    this.all = [biliNovelAdapter, wenku8Adapter, encyclopedia, new FixtureSourceAdapter()]
     const requested = config.offlineOnly
       ? ['fixture']
       : config.enabledSources.length > 0
@@ -31,6 +32,9 @@ export class SourceRegistry {
         continue
       }
       enabled.push(adapter)
+    }
+    if (!config.offlineOnly && requested.includes('bilinovel') && !enabled.includes(encyclopedia) && hasLnovel(config.dataDir)) {
+      enabled.push(encyclopedia)
     }
     if (enabled.length === 0) enabled.push(this.all[this.all.length - 1]!)
     this.enabled = enabled

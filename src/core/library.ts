@@ -255,6 +255,7 @@ export class Library {
     const previous = indexed.find((entry) => entry.relativePath === relativePath)
     if (previous && JSON.stringify(previous.volumeNames) !== JSON.stringify(input.artifact.volumeNames)) throw conflict()
     const oldHash = await fileHash(destination)
+    if (input.sourceId === 'lnovel' && oldHash !== null && oldHash !== input.artifact.sha256) throw conflict()
     const sidecarInfo = await fileInfo(destination + '.sha256')
     if (oldHash !== (previous?.sha256 ?? null) || (sidecarInfo && (!previous || !sidecarInfo.isFile()))) {
       throw conflict()
